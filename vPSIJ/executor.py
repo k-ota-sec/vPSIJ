@@ -29,11 +29,12 @@ class Executor:
     self._callback = None
     self._server = grpc.server( futures.ThreadPoolExecutor( max_workers = 1 ) )
     self._state = status.new
+    self._rpc = True
     updater_pb2_grpc.add_UpdateServiceServicer_to_server( self.updater_servicer( self ), self._server )
 
   def submit( self, 
       secure_channel = False, 
-      callback_address: Literal[ 'hostname', 'ip', 'custom' ] = 'hostname', 
+      callback_address: Literal[ 'hostname', 'ip', 'custom', 'no_rpc' ] = 'hostname', 
       custom_callback_address: Optional[ str ] = None,
       custom_callback_port: Optional[ str ] = None,
       updater_ssh_user_address: Optional[ str ] = None
@@ -42,26 +43,29 @@ class Executor:
     # Set status to submiiting
     self.status = status.submitting
 
-    # Formatting the host and port for start a gRPC server and information for call back to update the status
-    host_port = self.format_host_port( callback_address = callback_address, custom_callback_address = custom_callback_address, custom_callback_port = custom_callback_port )
-
     # Make directory at local site
     # if self.job.work_directory is None:
     _working_dir = self.job.work_directory
     Path( _working_dir ).mkdir( parents = True, exist_ok = True )
 
     # Generate job scheduler script
-    self.job.generate_template( f'{host_port[0]}:{host_port[1]}' , int( secure_channel ), updater_ssh_user_address )
+    if callback_address == 'no_rpc':
+      self.job.generate_template( use_rpc = False )
+    else:
+      # Formatting the host and port for start a gRPC server and information for call back to update the status
+      host_port = self.format_host_port( callback_address = callback_address, custom_callback_address = custom_callback_address, custom_callback_port = custom_callback_port )
+      self.job.generate_template( grpc_server = f'{host_port[0]}:{host_port[1]}', secure_channel = int( secure_channel ) )
+      # Start gRPC server
+      self.start_grpc_server( '[::]:' + str( host_port[1] ), secure_channel )
     self.job.output_script( output_dir = _working_dir )
-
-    # Start gRPC server
-    self.start_grpc_server( '[::]:' + str( host_port[1] ), secure_channel )
 
     # Submit job
     execute_cmd = self.job.submit_cmd + [ f"{ _working_dir }/{ self.job.script_name }" ]
     response = subprocess.run( execute_cmd, capture_output = True, text = True )
     if self.job.check_and_get_native_id_from_submit( response.stdout ):
       self.status = status.queuing
+      with open( _working_dir + '/status', 'w' ) as f:
+        f.write( str( self.status.value ) )
     else:
       self.status = status.failed
       raise Exception( response )
@@ -200,7 +204,8 @@ class Executor:
         status = self.status
 
         if status.value >= status.completed.value:
-          self.stop_grpc_server()
+          if self._rpc:
+            self.stop_grpc_server()
           return status
         else:
           pass
@@ -208,7 +213,8 @@ class Executor:
         left = end - datetime.now()
         left_seconds = left.total_seconds()
         if left_seconds <= 0:
-          self.stop_grpc_server()
+          if self._rpc:
+            self.stop_grpc_server()
           return None
         self._cv.wait( left_seconds )
 

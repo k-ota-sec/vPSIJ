@@ -231,6 +231,9 @@ class Executor:
       self._state = new_status
       self._cv.notify_all()
 
+  def set_RPC( self, enable: bool ):
+    self._rpc = enable
+
   def _get_hostname_port( self ):
     hostname = socket.gethostname()
     port = self._get_port( address = hostname )

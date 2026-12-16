@@ -3,14 +3,13 @@ from threading import Condition
 from typing import Literal, Optional, Union
 from datetime import timedelta, datetime
 from pathlib import Path
-from pssh.clients import SSHClient
 
 # import os
 import grpc
 import socket
 import subprocess
-import shutil
-import tarfile
+# import shutil
+# import tarfile
 
 from .job import Job
 from .job_status import status

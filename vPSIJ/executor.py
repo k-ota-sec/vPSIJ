@@ -62,7 +62,7 @@ class Executor:
     response = subprocess.run( execute_cmd, capture_output = True, text = True )
     if self.job.check_and_get_native_id_from_submit( response.stdout ):
       self.status = status.queuing
-      with open( _working_dir + '/status', 'w' ) as f:
+      with open( _working_dir / '/status', 'w' ) as f:
         f.write( str( self.status.value ) )
     else:
       self.status = status.failed
